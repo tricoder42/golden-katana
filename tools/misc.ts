@@ -1,0 +1,17 @@
+import { Surface } from '../src/gfx/surface.ts';
+import { P } from '../src/gfx/palette.ts';
+import { ITEMS, SADDLE, beastSprite, tanukiSprite } from '../src/art/creatures.ts';
+import { fighterSprite } from '../src/art/sprites.ts';
+import { savePng } from './png.ts';
+const s = new Surface(620, 300);
+s.clear(P.paper);
+(['idle', 'walk', 'run', 'atk', 'hurt'] as const).forEach((a, i) => s.sprite(beastSprite('jade', a, 1), 50 + i * 110, 70));
+[0, 1, 2, 3].forEach((f) => s.sprite(beastSprite('red', 'run', f), 50 + f * 110, 130));
+s.sprite(beastSprite('jade', 'idle', 0), 60, 230);
+s.sprite(fighterSprite('samurai', 'ride', 0), 58, 230 - SADDLE);
+s.sprite(beastSprite('red', 'atk', 0), 190, 230);
+s.sprite(fighterSprite('ninja', 'rideatk', 0), 188, 230 - SADDLE);
+[0, 1, 2, 3].forEach((f) => s.sprite(tanukiSprite('run', f, f > 1), 300 + f * 50, 230));
+s.sprite(tanukiSprite('hurt', 0, false), 500, 230);
+Object.values(ITEMS).forEach((it, i) => s.sprite(it, 540 + i * 24, 230));
+savePng(s, 'shots/misc.png', 3);
