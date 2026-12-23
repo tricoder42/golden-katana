@@ -107,6 +107,29 @@ const seal = (s: Surface, x: number, y: number): void => {
   st([5, 25], [18, 25], [17, 35], [14, 34]); st([11, 25], [9, 31], [4, 36]);
 };
 
+/** The game's name with the stolen blade, 119 pixels tall. Also used by tools/share.ts. */
+export function logo(s: Surface, cx: number, y: number, t: number): void {
+  const p = new Painter(s);
+  // the stolen blade
+  const x0 = cx - 152;
+  const y0 = y + 61;
+  const top: Pt[] = [];
+  const bot: Pt[] = [];
+  for (let i = 0; i <= 14; i++) {
+    const u = i / 14;
+    top.push([x0 + 62 + u * 246, y0 - u * u * 13 - 3.5]);
+    bot.push([x0 + 62 + u * 246 - (i === 14 ? 12 : 0), y0 - u * u * 13 + 4]);
+  }
+  p.poly(...top, ...bot.reverse()).fill({ c: P.gold2, s: P.gold1, l: P.gold3 }, { sh: 1 });
+  p.poly([x0, y0 - 1], [x0 + 58, y0 - 4], [x0 + 58, y0 + 4], [x0, y0 + 7]).fill({ c: P.white, s: P.gray2, pat: (u, v) => ((u + v) % 9 < 4 && (u - v + 900) % 9 < 4 ? P.red1 : 0) }, { sh: 1 });
+  p.cap([x0 + 60, y0 - 10], 2.4, [x0 + 60, y0 + 10], 2.4).fill({ c: P.gold1, s: P.gold0, l: P.gold2 }, { sh: 1 });
+  const gx = x0 + 62 + ((t * 3) % 520);
+  if (gx < x0 + 300) for (let i = -5; i <= 5; i++) s.px(gx, y0 - ((gx - x0 - 62) / 246) ** 2 * 13 + i, P.white);
+  text(s, 'GOLDEN', cx - 14, y, P.gold3, { k: 7, align: 'c', c2: P.gold1 });
+  text(s, 'KATANA', cx + 14, y + 70, P.red3, { k: 7, align: 'c', c2: P.red1 });
+  seal(s, cx + 152, y - 8);
+}
+
 export class Title implements Scene {
   two = false;
   private h: Host;
@@ -144,25 +167,7 @@ export class Title implements Scene {
   draw(s: Surface): void {
     backdrop(s, this.t);
     if (this.help) return drawHelp(s);
-    const p = new Painter(s);
-    // the stolen blade
-    const x0 = 40;
-    const y0 = 87;
-    const top: Pt[] = [];
-    const bot: Pt[] = [];
-    for (let i = 0; i <= 14; i++) {
-      const u = i / 14;
-      top.push([x0 + 62 + u * 246, y0 - u * u * 13 - 3.5]);
-      bot.push([x0 + 62 + u * 246 - (i === 14 ? 12 : 0), y0 - u * u * 13 + 4]);
-    }
-    p.poly(...top, ...bot.reverse()).fill({ c: P.gold2, s: P.gold1, l: P.gold3 }, { sh: 1 });
-    p.poly([x0, y0 - 1], [x0 + 58, y0 - 4], [x0 + 58, y0 + 4], [x0, y0 + 7]).fill({ c: P.white, s: P.gray2, pat: (u, v) => ((u + v) % 9 < 4 && (u - v + 900) % 9 < 4 ? P.red1 : 0) }, { sh: 1 });
-    p.cap([x0 + 60, y0 - 10], 2.4, [x0 + 60, y0 + 10], 2.4).fill({ c: P.gold1, s: P.gold0, l: P.gold2 }, { sh: 1 });
-    const gx = x0 + 62 + ((this.t * 3) % 520);
-    if (gx < x0 + 300) for (let i = -5; i <= 5; i++) s.px(gx, y0 - ((gx - x0 - 62) / 246) ** 2 * 13 + i, P.white);
-    text(s, 'GOLDEN', VW / 2 - 14, 26, P.gold3, { k: 7, align: 'c', c2: P.gold1 });
-    text(s, 'KATANA', VW / 2 + 14, 96, P.red3, { k: 7, align: 'c', c2: P.red1 });
-    seal(s, 344, 18);
+    logo(s, VW / 2, 26, this.t);
     s.rect(VW / 2 - 84, 151, 168, 59, P.ink);
     s.frame(VW / 2 - 84, 151, 168, 59, P.gold1);
     Title.items.forEach((m, i) => {
