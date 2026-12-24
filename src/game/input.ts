@@ -1,3 +1,5 @@
+import { TouchPad } from './touch.ts';
+
 export interface Ctl {
   x: number;
   y: number;
@@ -5,7 +7,13 @@ export interface Ctl {
   jmp: boolean;
   mag: boolean;
   start: boolean;
+  /** start running at once; keyboards and gamepads tap a direction twice */
+  run?: boolean;
 }
+/** What a tap on a menu stands for. */
+export type Tap = 'atk' | 'jmp' | 'start';
+/** Whether the player last used the touch screen; menus and hints follow it. */
+export const ui = { touch: false };
 export const noCtl = (): Ctl => ({ x: 0, y: 0, atk: false, jmp: false, mag: false, start: false });
 
 type Bind = Record<'l' | 'r' | 'u' | 'd' | 'atk' | 'jmp' | 'mag', string[]>;
@@ -22,6 +30,8 @@ export class Input {
   private down = new Set<string>();
   private pressed = new Set<string>();
   private padPrev: boolean[][] = [];
+  private taps = new Set<Tap>();
+  readonly pad = new TouchPad();
   onFirst: () => void = () => {};
   onKey: (code: string) => void = () => {};
 
@@ -30,6 +40,7 @@ export class Input {
       this.onFirst();
       if (e.metaKey || e.ctrlKey) return;
       if (USED.has(e.code)) e.preventDefault();
+      ui.touch = false;
       if (!e.repeat) {
         this.press(e.code);
         this.onKey(e.code);
@@ -37,6 +48,10 @@ export class Input {
     });
     w.addEventListener('keyup', (e) => this.down.delete(e.code));
     w.addEventListener('blur', () => this.down.clear());
+  }
+
+  tap(k: Tap): void {
+    this.taps.add(k);
   }
 
   press(code: string): void {
@@ -61,6 +76,7 @@ export class Input {
       const prev = this.padPrev[i] ?? [];
       const now = g.buttons.map((b) => b.pressed);
       const edge = (k: number) => !!now[k] && !prev[k];
+      if (now.some((v, k) => v && !prev[k])) ui.touch = false;
       const ax = g.axes[0] ?? 0;
       const ay = g.axes[1] ?? 0;
       const x = (now[15] || ax > 0.4 ? 1 : 0) - (now[14] || ax < -0.4 ? 1 : 0);
@@ -80,6 +96,16 @@ export class Input {
       if (pads.length === 1) pad(pads[0], 0, b);
       else pads.slice(0, 2).forEach((g, i) => pad(g, i, i ? b : a));
     } else pads.forEach((g, i) => pad(g, i, a));
+    if (ui.touch) {
+      const t = this.pad.read();
+      if (t.x || t.y) Object.assign(a, { x: t.x, y: t.y });
+      a.run = t.run;
+      a.atk ||= t.atk;
+      a.jmp ||= t.jmp;
+      a.mag ||= t.mag;
+    }
+    for (const k of this.taps) a[k] = true;
+    this.taps.clear();
     this.pressed.clear();
     return [a, b];
   }

@@ -62,7 +62,7 @@ export class Sound {
   /** Browsers only allow sound after a key press or click. */
   unlock(): void {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state !== 'running') void this.ctx.resume();
       return;
     }
     const c = (this.ctx = new AudioContext());
@@ -81,6 +81,11 @@ export class Sound {
       this.want = null;
       this.play(w);
     }
+  }
+
+  /** Be silent while the page is out of sight. */
+  sleep(on: boolean): void {
+    if (this.ctx) void (on ? this.ctx.suspend() : this.ctx.resume());
   }
 
   private buffer(key: string, l: Buf, r?: Buf): AudioBuffer {

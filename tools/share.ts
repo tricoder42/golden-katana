@@ -1,4 +1,5 @@
-// node tools/share.ts : the 1200x630 picture shown when the game's link is shared
+// node tools/share.ts : the 1200x630 picture shown when the game's link is shared,
+// and the icons for a phone's home screen
 import { clouds, flame, fuji, gradient, grass, hills, pine } from '../src/art/scenery.ts';
 import { embers } from '../src/art/scenery2.ts';
 import { fighterSprite } from '../src/art/sprites.ts';
@@ -45,3 +46,15 @@ logo(s, W / 2 - 10, 12, 0);
 s.frame(0, 0, W, H, P.gold1);
 s.frame(1, 1, W - 2, H - 2, P.ink);
 savePng(s, 'public/share.png', 3);
+
+// ---- home screen icon: the samurai before a rising sun, clear of the rounded corners
+const icon = new Surface(64, 64);
+gradient(icon, [[0, P.red0], [40, P.red1], [64, P.red0]]);
+icon.ellipse(32, 31, 23, 23, P.gold1);
+icon.ellipse(32, 31, 21.5, 21.5, P.gold2);
+icon.sprite(fighterSprite('samurai', 'idle', 0), 27, 83);
+savePng(icon, 'public/icon-192.png', 3);
+savePng(icon, 'public/icon-512.png', 8);
+const small = new Surface(60, 60);
+small.blit(icon, -2, -2);
+savePng(small, 'public/icon-180.png', 3);

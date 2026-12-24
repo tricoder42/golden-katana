@@ -1,9 +1,13 @@
 import { VH, VW } from './art/scenery.ts';
 import { Sound } from './audio/audio.ts';
 import { Surface } from './gfx/surface.ts';
-import { Input } from './game/input.ts';
-import { Play, Title, loadArt } from './game/scenes.ts';
+import { Input, ui } from './game/input.ts';
+import { Camp, Play, Title, loadArt } from './game/scenes.ts';
 import type { Host, Scene } from './game/scenes.ts';
+import { layout } from './game/touch.ts';
+import type { Layout } from './game/touch.ts';
+import { TouchView } from './game/touchview.ts';
+import type { PadMode } from './game/touchview.ts';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 canvas.width = VW;
@@ -12,17 +16,6 @@ const ctx = canvas.getContext('2d', { alpha: false })!;
 const screen = new Surface(VW, VH);
 const image = new ImageData(new Uint8ClampedArray(screen.data.buffer as ArrayBuffer), VW, VH);
 
-function fit(): void {
-  // whole-number device pixels keep every game pixel the same size
-  const dpr = devicePixelRatio || 1;
-  const k = Math.min((innerWidth * dpr) / VW, (innerHeight * dpr) / VH);
-  const z = (k >= 2 ? Math.floor(k) : k) / dpr;
-  canvas.style.width = `${VW * z}px`;
-  canvas.style.height = `${VH * z}px`;
-}
-addEventListener('resize', fit);
-fit();
-
 const sound = new Sound();
 const input = new Input();
 input.attach(window);
@@ -30,7 +23,9 @@ input.onFirst = () => sound.unlock();
 input.onKey = (k) => {
   if (k === 'KeyM') sound.toggleMute();
 };
-addEventListener('pointerdown', () => sound.unlock());
+// a touch only counts as permission for sound once the finger lifts
+for (const e of ['pointerdown', 'pointerup', 'touchend']) addEventListener(e, () => sound.unlock());
+ui.touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
 
 const host: Host = {
   song: (id) => (id ? sound.play(id) : sound.stop()),
@@ -43,10 +38,71 @@ function start(): void {
   loadArt();
   sound.prepare(['title', 'select', 'stage', 'boss', 'over']);
   document.querySelector('#loading')?.remove();
+  canvas.hidden = false;
   let scene: Scene = new Title(host);
-  addEventListener('blur', () => {
+  const pause = () => {
+    input.pad.clear();
     if (scene instanceof Play) scene.pause();
+  };
+  addEventListener('blur', pause);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pause();
+    sound.sleep(document.hidden);
   });
+
+  // ---- picture size and touch controls
+  const view = new TouchView({ pause, mute: () => sound.toggleMute(), muted: () => sound.muted });
+  const mode = (): PadMode => (scene instanceof Play && scene.live ? 'play' : scene instanceof Camp ? 'camp' : 'menu');
+  let place!: Layout;
+  let shown = '';
+  const fit = () => {
+    const css = getComputedStyle(document.documentElement);
+    const inset = (side: string) => parseFloat(css.getPropertyValue(`padding-${side}`)) || 0;
+    place = layout(innerWidth, innerHeight, devicePixelRatio || 1, { t: inset('top'), r: inset('right'), b: inset('bottom'), l: inset('left') }, ui.touch);
+    const { x, y, w, h } = place.game;
+    Object.assign(canvas.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+    input.pad.place(place, innerWidth);
+    view.arrange(place, ui.touch, mode());
+  };
+  addEventListener('resize', fit);
+  /** Rearrange when a menu opens or the player changes to another device. */
+  const follow = () => {
+    const now = mode() + ui.touch;
+    if (now !== shown) {
+      if (mode() === 'menu' || !ui.touch) input.pad.clear();
+      shown = now;
+      fit();
+    }
+    if (ui.touch) view.draw(input.pad);
+  };
+
+  // ---- fingers
+  const taps = new Map<number, [number, number]>();
+  const onBar = (e: Event) => e.target instanceof Element && !!e.target.closest('#padbar');
+  addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' || onBar(e)) return;
+    // the first touch after using a keyboard only brings the controls up
+    const fresh = !ui.touch;
+    ui.touch = true;
+    if (fresh) return;
+    if (mode() === 'menu') taps.set(e.pointerId, [e.clientX, e.clientY]);
+    else input.pad.down(e.pointerId, e.clientX, e.clientY);
+  });
+  addEventListener('pointermove', (e) => input.pad.move(e.pointerId, e.clientX, e.clientY));
+  addEventListener('pointerup', (e) => {
+    input.pad.up(e.pointerId);
+    const from = taps.get(e.pointerId);
+    taps.delete(e.pointerId);
+    if (!from || mode() !== 'menu' || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 24) return;
+    const { x, y, w, h } = place.game;
+    const k = scene.tap(((e.clientX - x) / w) * VW, ((e.clientY - y) / h) * VH);
+    if (k) input.tap(k);
+  });
+  addEventListener('pointercancel', (e) => {
+    input.pad.up(e.pointerId);
+    taps.delete(e.pointerId);
+  });
+  addEventListener('contextmenu', (e) => ui.touch && e.preventDefault());
   const STEP = 1000 / 60;
   const tick = () => {
     scene = scene.update(input.read(scene.two));
@@ -69,6 +125,7 @@ function start(): void {
       moved = true;
     }
     if (moved) paint();
+    follow();
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

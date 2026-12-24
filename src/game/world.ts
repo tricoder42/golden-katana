@@ -360,6 +360,7 @@ export class World {
       if (h.running && c.x !== h.tapDir) h.running = false;
     }
     if (!c.x || (h.running && c.x !== h.dir && h.st === 'free')) h.running = h.running && !!c.x && c.x === h.tapDir && h.tapT > 0;
+    if (c.run && c.x) h.running = true;
     h.prevX = c.x;
 
     switch (h.st) {

@@ -3,6 +3,8 @@ import { stageArt } from '../art/stages.ts';
 import type { StageArt } from '../art/stages.ts';
 import { VH, VW, gradient } from '../art/scenery.ts';
 import { fighterSprite, prewarm } from '../art/sprites.ts';
+import { padFace, padIcon } from '../art/pad.ts';
+import type { Icon } from '../art/pad.ts';
 import { ANIMS } from '../art/poses.ts';
 import type { SongId } from '../audio/songs.ts';
 import { text, textWidth } from '../gfx/font.ts';
@@ -13,7 +15,8 @@ import type { Pt } from '../gfx/surface.ts';
 import { FOES, HEROES } from './defs.ts';
 import type { HeroId } from './defs.ts';
 import { drawHud } from './hud.ts';
-import type { Ctl } from './input.ts';
+import { ui } from './input.ts';
+import type { Ctl, Tap } from './input.ts';
 import { drawWorld } from './render.ts';
 import { ARENA, STAGES } from './stages.ts';
 import type { StageDef } from './stages.ts';
@@ -65,7 +68,23 @@ export interface Scene {
   two: boolean;
   update(c: [Ctl, Ctl]): Scene;
   draw(s: Surface): void;
+  /** A finger tapped the picture at (x, y): move the selection there and say what to press. */
+  tap(x: number, y: number): Tap | null;
 }
+
+/** ask('CONTINUE') or, on a phone, 'TAP: CONTINUE'. */
+const ask = (what: string): string => `${ui.touch ? 'TAP' : 'ATTACK'}: ${what}`;
+const inBox = (x: number, y: number, b: number[]): boolean => x >= b[0] - 4 && y >= b[1] - 4 && x < b[0] + b[2] + 4 && y < b[1] + b[3] + 4;
+/** A finger-sized menu button. */
+function tapBox(s: Surface, b: number[], label: string, k = 2, sub = ''): void {
+  s.rect(b[0], b[1], b[2], b[3], P.ink);
+  s.frame(b[0], b[1], b[2], b[3], P.gold1);
+  s.frame(b[0] + 2, b[1] + 2, b[2] - 4, b[3] - 4, P.red1);
+  const y = b[1] + b[3] / 2 - (7 * k) / 2 - (sub ? 5 : 0);
+  text(s, label, b[0] + b[2] / 2, y, P.gold3, { align: 'c', k, c2: P.gold1 });
+  if (sub) text(s, sub, b[0] + b[2] / 2, y + 7 * k + 4, P.white, { align: 'c' });
+}
+const BACK = [6, 5, 46, 22];
 
 const HERO_IDS: HeroId[] = ['samurai', 'ninja', 'priest'];
 let camp: StageArt | null = null;
@@ -138,6 +157,12 @@ export class Title implements Scene {
   private help = false;
   private nav = new Nav();
   private static items = ['STORY   1 PLAYER', 'STORY   2 PLAYERS', 'ARENA   1 PLAYER', 'ARENA   2 PLAYERS', 'HOW TO PLAY'];
+  // two players need a keyboard or gamepads, so a touch screen offers three choices
+  private static boxes: { at: number[]; label: string; sub: string; item: number }[] = [
+    { at: [12, 154, 112, 42], label: 'STORY', sub: 'TEN STAGES', item: 0 },
+    { at: [136, 154, 112, 42], label: 'ARENA', sub: '24 ROUNDS', item: 2 },
+    { at: [260, 154, 112, 42], label: 'HELP', sub: 'HOW TO PLAY', item: 4 },
+  ];
   constructor(h: Host) {
     this.h = h;
     h.duck(false);
@@ -164,10 +189,23 @@ export class Title implements Scene {
     }
     return this;
   }
+  tap(x: number, y: number): Tap | null {
+    if (this.help) return 'atk';
+    const b = Title.boxes.find((q) => inBox(x, y, q.at));
+    if (!b) return null;
+    this.i = b.item;
+    return 'atk';
+  }
   draw(s: Surface): void {
     backdrop(s, this.t);
-    if (this.help) return drawHelp(s);
+    if (this.help) return ui.touch ? drawTouchHelp(s) : drawHelp(s);
     logo(s, VW / 2, 26, this.t);
+    const best = save.read('round');
+    if (best) text(s, `ARENA BEST: ${best}`, 6, VH - 9, P.blue3);
+    if (ui.touch) {
+      for (const b of Title.boxes) tapBox(s, b.at, b.label, 2, b.sub);
+      return;
+    }
     s.rect(VW / 2 - 84, 151, 168, 59, P.ink);
     s.frame(VW / 2 - 84, 151, 168, 59, P.gold1);
     Title.items.forEach((m, i) => {
@@ -177,9 +215,35 @@ export class Title implements Scene {
       if (on) s.poly([[VW / 2 - 74, y], [VW / 2 - 66, y + 3.5], [VW / 2 - 74, y + 7]], P.red2);
     });
     text(s, 'M: SOUND', VW - 6, VH - 9, P.blue3, { align: 'r' });
-    const best = save.read('round');
-    if (best) text(s, `ARENA BEST: ${best}`, 6, VH - 9, P.blue3);
   }
+}
+
+function drawTouchHelp(s: Surface): void {
+  s.wash(P.ink, 0.72);
+  text(s, 'HOW TO PLAY', VW / 2, 8, P.gold2, { align: 'c', k: 2 });
+  const keys: [Icon, string][] = [['atk', 'ATTACK'], ['jmp', 'JUMP'], ['mag', 'MAGIC'], ['back', 'BACK ATTACK']];
+  keys.forEach(([k, name], i) => {
+    const f = new Surface(28, 28);
+    padFace(f, 14, false);
+    padIcon(f, k, 14, 14);
+    s.blit(f, 44 + i * 92 - 14, 30);
+    text(s, name, 44 + i * 92, 62, P.white, { align: 'c' });
+  });
+  const tips: [string, string][] = [
+    ['MOVE', 'SLIDE YOUR LEFT THUMB'],
+    ['RUN', 'PUSH THE STICK ALL THE WAY OUT'],
+    ['CHARGE', 'ATTACK WHILE RUNNING'],
+    ['THROW', 'HIT TWICE, THEN HOLD A SIDE + ATTACK'],
+    ['DEATH FROM ABOVE', 'RUN, JUMP, ATTACK'],
+    ['RIDE A KOMAINU', 'STAND BESIDE IT, ATTACK OR JUMP'],
+    ['MAGIC POTS', 'HIT THE THIEF. MORE POTS, BIGGER SPELL'],
+    ['TWO PLAYERS', 'CONNECT A KEYBOARD OR GAMEPADS'],
+  ];
+  tips.forEach(([a, b], i) => {
+    text(s, a, 20, 82 + i * 14, P.red3);
+    text(s, b, 128, 82 + i * 14, P.white);
+  });
+  text(s, 'TAP: BACK', VW / 2, 201, P.gold2, { align: 'c' });
 }
 
 function drawHelp(s: Surface): void {
@@ -259,8 +323,19 @@ export class Select implements Scene {
     }
     return this;
   }
+  tap(x: number, y: number): Tap | null {
+    if (inBox(x, y, BACK)) return 'jmp';
+    const i = Math.floor((x - 6) / 124);
+    if (y < 32 || i < 0 || i > 2 || this.done[0]) return null;
+    if (this.cur[0] === i) return 'atk';
+    if (this.n === 2 && this.done[1] && this.cur[1] === i) return null;
+    this.cur[0] = i;
+    this.h.cue('move');
+    return null;
+  }
   draw(s: Surface): void {
     gradient(s, [[0, P.ink], [110, P.red0], [VH, P.ink]]);
+    if (ui.touch) tapBox(s, BACK, 'BACK', 1);
     text(s, 'CHOOSE YOUR WARRIOR', VW / 2, 9, P.gold2, { align: 'c', k: 2, c2: P.gold1 });
     HERO_IDS.forEach((id, i) => {
       const d = HEROES[id];
@@ -285,7 +360,7 @@ export class Select implements Scene {
       s.frame(x, 32, 116, 162, on ? (picked || this.t & 8 ? P.gold2 : P.gold1) : P.gray0);
       who.forEach((k) => text(s, this.n === 2 ? `${k + 1}P` : picked ? 'READY' : '1P', x + (who.length > 1 ? 34 + k * 46 : 58), 38, k ? P.red3 : P.gold3, { align: 'c' }));
     });
-    text(s, this.two ? '1P: A / D, THEN F      2P: ARROWS, THEN J      BACK: G / K' : 'LEFT / RIGHT: CHOOSE    ATTACK: ACCEPT    JUMP: BACK', VW / 2, 202, P.gray3, { align: 'c' });
+    text(s, ui.touch ? 'TAP A WARRIOR, THEN TAP AGAIN TO ACCEPT' : this.two ? '1P: A / D, THEN F      2P: ARROWS, THEN J      BACK: G / K' : 'LEFT / RIGHT: CHOOSE    ATTACK: ACCEPT    JUMP: BACK', VW / 2, 202, P.gray3, { align: 'c' });
   }
 }
 function gradientBox(s: Surface, x: number, y: number, w: number, h: number, a: number, b: number): void {
@@ -331,6 +406,9 @@ export class Prologue implements Scene {
     if ((this.t > 12 && (e.atk || e.start)) || this.t > 640) return new Travel(this.h, this.run);
     return this;
   }
+  tap(): Tap {
+    return 'atk';
+  }
   draw(s: Surface): void {
     s.clear(P.ink);
     let n = Math.floor(this.t / 1.8);
@@ -338,7 +416,7 @@ export class Prologue implements Scene {
       if (n > 0) text(s, l.slice(0, n), VW / 2 - textWidth(l) / 2, 38 + i * 14, i > 7 ? P.gold2 : P.white, { edge: 0 });
       n -= l.length;
     });
-    if (this.t > 60 && this.t & 32) text(s, 'ATTACK: CONTINUE', VW / 2, 198, P.gray2, { align: 'c', edge: 0 });
+    if (this.t > 60 && this.t & 32) text(s, ask('CONTINUE'), VW / 2, 198, P.gray2, { align: 'c', edge: 0 });
   }
 }
 
@@ -425,6 +503,18 @@ export class Travel implements Scene {
     if (this.ready && ((this.t > 30 && (e.atk || e.start)) || this.t > 330)) return new Play(this.h, this.run);
     return this;
   }
+  tap(x: number, y: number): Tap | null {
+    if (!this.choose) return 'atk';
+    if (inBox(x, y, [6, 14, 58, 26])) return 'jmp';
+    if (y > 180) return 'atk';
+    const far = ROAD.map(([a, b]) => Math.hypot(a - x, b - y));
+    const i = far.indexOf(Math.min(...far)) + 1;
+    if (far[i - 1] > 26 || i > save.read('stage')) return null;
+    if (i === this.run.stage) return 'atk';
+    this.run.stage = i;
+    this.h.cue('move');
+    return null;
+  }
   draw(s: Surface): void {
     const d = this.def;
     if (this.run.arena) {
@@ -449,7 +539,8 @@ export class Travel implements Scene {
       text(s, d.name, VW / 2, 15, P.gold3, { align: 'c', k: 2, c2: P.gold1, edge: 0 });
       text(s, d.sub, VW / 2, 33, P.gray3, { align: 'c', edge: 0 });
       s.rect(0, 186, VW, 26, P.ink);
-      if (this.choose) text(s, 'LEFT / RIGHT: STAGE    ATTACK: GO    JUMP: BACK', VW / 2, 195, P.gold2, { align: 'c', edge: 0 });
+      if (this.choose && ui.touch) tapBox(s, [6, 14, 58, 26], 'BACK', 1);
+      if (this.choose) text(s, ui.touch ? 'TAP A STAGE, THEN TAP HERE TO GO' : 'LEFT / RIGHT: STAGE    ATTACK: GO    JUMP: BACK', VW / 2, 195, P.gold2, { align: 'c', edge: 0 });
       else {
         let n = Math.floor(this.t / 1.4);
         TRAVEL[cur].forEach((l, i) => {
@@ -459,7 +550,7 @@ export class Travel implements Scene {
       }
       return;
     }
-    if (this.t > 40 && this.t & 32) text(s, 'ATTACK: ENTER', VW / 2, 196, P.gray2, { align: 'c' });
+    if (this.t > 40 && this.t & 32) text(s, ask('ENTER'), VW / 2, 196, P.gray2, { align: 'c' });
   }
 }
 
@@ -502,6 +593,19 @@ export class Play implements Scene {
       this.h.duck(true);
     }
   }
+  /** true while the fight is on and the touch controls are needed */
+  get live(): boolean {
+    return !this.paused && !this.cont;
+  }
+  private static choices = [[76, 104, 108, 38], [200, 104, 108, 38]];
+  tap(x: number, y: number): Tap | null {
+    if (this.cont) return this.credits ? 'atk' : 'start';
+    if (!this.paused) return null;
+    const i = Play.choices.findIndex((b) => inBox(x, y, b));
+    if (i < 0) return null;
+    this.pi = i;
+    return 'atk';
+  }
   update(c: [Ctl, Ctl]): Scene {
     const e = either(c);
     if (this.paused) {
@@ -529,6 +633,7 @@ export class Play implements Scene {
           this.h.song(this.w.bosses.length ? this.bossSong : this.w.stage.song);
           return this;
         }
+        if (this.cont < 480) this.cont = 0; // no credits left: do not keep them waiting
       } else if (e.jmp) this.cont = Math.max(1, this.cont - 60);
       if (this.cont === 0) return this.run.arena ? new Results(this.h, this, this.w.heroes) : new Title(this.h);
       return this;
@@ -606,13 +711,14 @@ export class Play implements Scene {
       text(s, this.credits ? 'CONTINUE?' : 'GAME OVER', VW / 2, 60, P.red3, { align: 'c', k: 3, c2: P.red1 });
       if (this.credits) {
         text(s, String(Math.floor(this.cont / 60)), VW / 2, 96, P.gold2, { align: 'c', k: 5, c2: P.gold1 });
-        text(s, `CREDITS ${this.credits}   -   ATTACK: CONTINUE`, VW / 2, 146, P.white, { align: 'c' });
+        text(s, `CREDITS ${this.credits}   -   ${ask('CONTINUE')}`, VW / 2, 146, P.white, { align: 'c' });
       }
     }
     if (this.paused) {
       s.wash(P.ink, 0.55);
       text(s, 'PAUSED', VW / 2, 70, P.gold3, { align: 'c', k: 3, c2: P.gold1 });
-      ['RESUME', 'QUIT TO TITLE'].forEach((m, i) => text(s, m, VW / 2, 110 + i * 14, i === this.pi ? P.gold2 : P.gray2, { align: 'c' }));
+      if (ui.touch) ['RESUME', 'QUIT'].forEach((m, i) => tapBox(s, Play.choices[i], m));
+      else ['RESUME', 'QUIT TO TITLE'].forEach((m, i) => text(s, m, VW / 2, 110 + i * 14, i === this.pi ? P.gold2 : P.gray2, { align: 'c' }));
     }
   }
 }
@@ -658,6 +764,9 @@ export class Camp implements Scene {
     if (this.t > CAMP_TIME || (this.t > 60 && either(c).start)) return new Results(this.h, this.from, this.w.heroes);
     return this;
   }
+  tap(): null {
+    return null;
+  }
   draw(s: Surface): void {
     drawWorld(s, this.w, camp!);
     drawHud(s, this.w);
@@ -695,6 +804,9 @@ export class Results implements Scene {
     run.stage++;
     return new Travel(this.h, run);
   }
+  tap(): Tap {
+    return 'atk';
+  }
   draw(s: Surface): void {
     gradient(s, [[0, P.ink], [120, P.blue0], [VH, P.ink]]);
     text(s, 'YOUR STRENGTH', VW / 2, 12, P.gold2, { align: 'c', k: 2, c2: P.gold1 });
@@ -725,7 +837,7 @@ export class Results implements Scene {
         ? w.cleared ? 'ALL TWENTY-FOUR ROUNDS. EVEN THE DEAD APPLAUD.' : `YOU FELL IN ROUND ${w.wi + 1} OF ${w.stage.waves.length}. BEST: ${Math.max(save.read('round'), w.wi)} WON.`
         : run.stage === 10 ? 'THE GOLDEN KATANA IS YOURS.' : `NEXT: ${STAGES[run.stage].name}`;
       text(s, line, VW / 2, 182, P.red3, { align: 'c' });
-      if (this.t & 32) text(s, run.arena ? 'ATTACK: TITLE' : 'ATTACK: CONTINUE', VW / 2, 199, P.gray3, { align: 'c' });
+      if (this.t & 32) text(s, ask(run.arena ? 'TITLE' : 'CONTINUE'), VW / 2, 199, P.gray3, { align: 'c' });
     }
   }
 }
@@ -745,6 +857,9 @@ export class Ending implements Scene {
     this.t++;
     const e = either(c);
     return this.t > 240 && (e.atk || e.start) ? new Title(this.h) : this;
+  }
+  tap(): Tap {
+    return 'atk';
   }
   draw(s: Surface): void {
     const t = this.t;
@@ -775,7 +890,7 @@ export class Ending implements Scene {
       text(s, 'THE END', VW / 2, 46, P.gold3, { align: 'c', k: 5, c2: P.gold1 });
       const sec = Math.floor(this.run.ticks / 60);
       text(s, `FOES ${this.run.kills}    TIME ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}    CONTINUES ${this.run.continues}`, VW / 2, 92, P.white, { align: 'c' });
-      if (t & 32) text(s, 'ATTACK: TITLE', VW / 2, VH - 10, P.gray3, { align: 'c', edge: 0 });
+      if (t & 32) text(s, ask('TITLE'), VW / 2, VH - 10, P.gray3, { align: 'c', edge: 0 });
     }
   }
 }
