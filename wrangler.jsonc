@@ -1,12 +1,18 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Static site only: no "main", so Cloudflare serves dist/ without running any code.
   "name": "golden-katana",
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./dist" },
-  // Cloudflare creates the DNS record and certificate for this address.
-  "routes": [{ "pattern": "golden-katana.kraswerk.cz", "custom_domain": true }],
-  // One public address only: the furthest stage is saved per address.
+  // Static site; the script only forwards the old address to the new one. It runs when the
+  // page itself is opened (or a path is not found), other files are served without it.
+  "main": "src/redirect.ts",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/", "/index.html"] },
+  // Cloudflare creates the DNS record and certificate for these addresses.
+  "routes": [
+    { "pattern": "golden-katana.tricoder.cz", "custom_domain": true },
+    // the old address, forwarded by src/redirect.ts: a deploy without this line breaks old links
+    { "pattern": "golden-katana.kraswerk.cz", "custom_domain": true }
+  ],
+  // No further addresses: the furthest stage is saved per address.
   "workers_dev": false,
   "preview_urls": false,
   "send_metrics": false

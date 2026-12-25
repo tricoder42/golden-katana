@@ -28,7 +28,7 @@ Inspired by the mechanics of Golden Axe; all art, music and names are original.
     npm run dev      # then open the printed address
     npm run build    # static site in dist/, host it anywhere
     npm test         # bots play every stage and the arena; combat, story flow, music checks
-    npm run deploy   # test, build and publish to golden-katana.kraswerk.cz
+    npm run deploy   # test, build and publish to golden-katana.tricoder.cz
 
 ## Controls
 
