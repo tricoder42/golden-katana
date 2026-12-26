@@ -7,11 +7,26 @@ import type { SongId } from './songs.ts';
 const MIN_GAP = 0.045;
 const MAX_SONGS = 7;
 
+/** Bars in the music player's level display. */
+export const BARS = 16;
+/** The song that is sounding now, for the music player. */
+export interface Track {
+  /** seconds into the song, and its length */
+  at: number;
+  len: number;
+  /** a song without a loop has reached its end */
+  done: boolean;
+  /** loudness from low to high pitch, 0 to 1 */
+  bars: number[];
+}
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private music!: GainNode;
   private fx!: GainNode;
   private master!: GainNode;
+  private meter!: AnalyserNode;
+  private started = 0;
   private worker: Worker;
   private songs = new Map<SongId, Promise<Rendered>>();
   private waiting = new Map<SongId, (r: Rendered) => void>();
@@ -73,6 +88,9 @@ export class Sound {
     this.music = c.createGain();
     this.music.gain.value = 0.5;
     this.music.connect(this.master);
+    this.meter = c.createAnalyser();
+    this.meter.fftSize = 2048;
+    this.music.connect(this.meter);
     this.fx = c.createGain();
     this.fx.gain.value = 0.6;
     this.fx.connect(this.master);
@@ -113,7 +131,25 @@ export class Sound {
       s.connect(this.music);
       s.start();
       this.src = s;
+      this.started = this.ctx!.currentTime;
     });
+  }
+
+  /** Null while nothing plays or the song is still being rendered. */
+  track(): Track | null {
+    const b = this.src?.buffer;
+    if (!b) return null;
+    const t = this.ctx!.currentTime - this.started;
+    const loop = this.src!.loop;
+    const f = new Uint8Array(this.meter.frequencyBinCount);
+    this.meter.getByteFrequencyData(f);
+    // equal steps in pitch from 60 Hz to 10 kHz
+    const bin = (i: number) => (60 * (10000 / 60) ** (i / BARS) * this.meter.fftSize) / this.ctx!.sampleRate;
+    const bars = Array.from({ length: BARS }, (_, i) => {
+      const from = Math.floor(bin(i));
+      return Math.max(...f.subarray(from, Math.max(from + 1, Math.floor(bin(i + 1))))) / 255;
+    });
+    return { at: loop ? t % b.duration : Math.min(t, b.duration), len: b.duration, done: !loop && t >= b.duration, bars };
   }
 
   stop(): void {

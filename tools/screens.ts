@@ -6,7 +6,7 @@ import { drawHud } from '../src/game/hud.ts';
 import { noCtl } from '../src/game/input.ts';
 import type { Ctl } from '../src/game/input.ts';
 import { drawWorld } from '../src/game/render.ts';
-import { Camp, Ending, Play, Prologue, Results, Select, Title, Travel, loadArt, newRun } from '../src/game/scenes.ts';
+import { Camp, Ending, Music, Play, Prologue, Results, Select, Title, Travel, loadArt, newRun } from '../src/game/scenes.ts';
 import type { Host, Scene } from '../src/game/scenes.ts';
 import { ARENA, STAGES } from '../src/game/stages.ts';
 import { World } from '../src/game/world.ts';
@@ -22,7 +22,8 @@ const snap = (draw: (s: Surface) => void) => {
 };
 if (mode === 'menus') {
   loadArt();
-  const host: Host = { song() {}, cue() {}, duck() {}, prep() {} };
+  const host: Host = { song() {}, cue() {}, duck() {}, prep() {}, track: () => null, muted: () => false };
+  const tuned: Host = { ...host, track: () => ({ at: 21, len: 57, done: false, bars: Array.from({ length: 16 }, (_, i) => 0.55 + 0.4 * Math.sin(i * 0.9)) }) };
   const run = (s: Scene, n: number, first: Partial<Ctl> = {}): Scene => {
     s = s.update([{ ...noCtl(), ...first }, noCtl()]);
     for (let i = 1; i < n; i++) s = s.update([noCtl(), noCtl()]);
@@ -39,6 +40,7 @@ if (mode === 'menus') {
     run(new Title(host), 30), run(help, 5, { atk: true }), run(new Select(host, 2), 20), run(new Prologue(host, newRun(['ninja'])), 300),
     run(new Travel(host, trip), 110), run(new Travel(host, newRun(['ninja'], true)), 60), run(play, 60), run(pit, 90),
     run(new Camp(host, play), 130), run(new Results(host, play, play.w.heroes), 100), run(new Ending(host, end), 420), run(new Ending(host, end), 1900),
+    run(new Music(tuned), 30),
   ];
   list.forEach((sc) => snap((s) => sc.draw(s)));
 } else {

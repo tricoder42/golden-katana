@@ -56,7 +56,7 @@ test('ten stages of increasing camera stops, and at least twenty rounds with a f
 test('the whole story plays through from the title to the ending', () => {
   loadArt();
   const songs: (string | null)[] = [];
-  const host: Host = { song: (s) => songs.push(s), cue() {}, duck() {}, prep() {} };
+  const host: Host = { song: (s) => songs.push(s), cue() {}, duck() {}, prep() {}, track: () => null, muted: () => false };
   let sc: Scene = new Title(host);
   const seen: string[] = [];
   for (let i = 0; i < 60 * 60 * 90 && !(sc instanceof Ending); i++) {

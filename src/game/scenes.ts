@@ -6,6 +6,8 @@ import { fighterSprite, prewarm } from '../art/sprites.ts';
 import { padFace, padIcon } from '../art/pad.ts';
 import type { Icon } from '../art/pad.ts';
 import { ANIMS } from '../art/poses.ts';
+import { BARS } from '../audio/audio.ts';
+import type { Track } from '../audio/audio.ts';
 import type { SongId } from '../audio/songs.ts';
 import { text, textWidth } from '../gfx/font.ts';
 import { P } from '../gfx/palette.ts';
@@ -20,7 +22,7 @@ import type { Ctl, Tap } from './input.ts';
 import { drawWorld } from './render.ts';
 import { ARENA, STAGES } from './stages.ts';
 import type { StageDef } from './stages.ts';
-import { EPILOGUE, TRAVEL } from './story.ts';
+import { EPILOGUE, TRACKS, TRAVEL } from './story.ts';
 import { World } from './world.ts';
 import type { Fighter } from './world.ts';
 
@@ -31,6 +33,9 @@ export interface Host {
   duck(on: boolean): void;
   /** render music that will be needed soon */
   prep(ids: SongId[]): void;
+  /** the song that is sounding, or null while it is silent or not ready */
+  track(): Track | null;
+  muted(): boolean;
 }
 
 /** One playthrough, carried from stage to stage. */
@@ -156,12 +161,13 @@ export class Title implements Scene {
   private i = 0;
   private help = false;
   private nav = new Nav();
-  private static items = ['STORY   1 PLAYER', 'STORY   2 PLAYERS', 'ARENA   1 PLAYER', 'ARENA   2 PLAYERS', 'HOW TO PLAY'];
-  // two players need a keyboard or gamepads, so a touch screen offers three choices
+  private static items = ['STORY   1 PLAYER', 'STORY   2 PLAYERS', 'ARENA   1 PLAYER', 'ARENA   2 PLAYERS', 'HOW TO PLAY', 'MUSIC PLAYER'];
+  // two players need a keyboard or gamepads, so a touch screen offers four choices
   private static boxes: { at: number[]; label: string; sub: string; item: number }[] = [
-    { at: [12, 154, 112, 42], label: 'STORY', sub: 'TEN STAGES', item: 0 },
-    { at: [136, 154, 112, 42], label: 'ARENA', sub: '24 ROUNDS', item: 2 },
-    { at: [260, 154, 112, 42], label: 'HELP', sub: 'HOW TO PLAY', item: 4 },
+    { at: [12, 154, 84, 42], label: 'STORY', sub: 'TEN STAGES', item: 0 },
+    { at: [104, 154, 84, 42], label: 'ARENA', sub: '24 ROUNDS', item: 2 },
+    { at: [196, 154, 84, 42], label: 'HELP', sub: 'HOW TO PLAY', item: 4 },
+    { at: [288, 154, 84, 42], label: 'MUSIC', sub: 'ALL SONGS', item: 5 },
   ];
   constructor(h: Host) {
     this.h = h;
@@ -179,12 +185,13 @@ export class Title implements Scene {
       return this;
     }
     if (n.y) {
-      this.i = (this.i + n.y + 5) % 5;
+      this.i = (this.i + n.y + 6) % 6;
       this.h.cue('move');
     }
     if (n.ok) {
       this.h.cue('ok');
       if (this.i === 4) this.help = true;
+      else if (this.i === 5) return new Music(this.h);
       else return new Select(this.h, (this.i & 1) + 1, this.i > 1);
     }
     return this;
@@ -206,10 +213,10 @@ export class Title implements Scene {
       for (const b of Title.boxes) tapBox(s, b.at, b.label, 2, b.sub);
       return;
     }
-    s.rect(VW / 2 - 84, 151, 168, 59, P.ink);
-    s.frame(VW / 2 - 84, 151, 168, 59, P.gold1);
+    s.rect(VW / 2 - 84, 148, 168, 65, P.ink);
+    s.frame(VW / 2 - 84, 148, 168, 65, P.gold1);
     Title.items.forEach((m, i) => {
-      const y = 155 + i * 11;
+      const y = 152 + i * 10;
       const on = i === this.i;
       text(s, m, VW / 2, y, on ? (this.t & 16 ? P.gold3 : P.gold2) : P.white, { align: 'c' });
       if (on) s.poly([[VW / 2 - 74, y], [VW / 2 - 66, y + 3.5], [VW / 2 - 74, y + 7]], P.red2);
@@ -274,6 +281,90 @@ function drawHelp(s: Surface): void {
     text(s, b, 128, 98 + i * 12, P.white);
   });
   text(s, 'GAMEPADS WORK TOO.  ENTER: PAUSE / BACK', VW / 2, 200, P.gray3, { align: 'c' });
+}
+
+// ---------------------------------------------------------------- music player
+const ROWS = 6;
+const COLS = 3;
+const cell = (i: number): number[] => [6 + Math.floor(i / ROWS) * 125, 30 + (i % ROWS) * 19, 122, 17];
+const clock = (sec: number): string => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+
+export class Music implements Scene {
+  two = false;
+  private h: Host;
+  private t = 0;
+  // the title theme is already playing when the player opens
+  private i = 0;
+  private on: number | null = 0;
+  private nav = new Nav();
+  constructor(h: Host) {
+    this.h = h;
+    h.song(TRACKS[0][0]);
+  }
+  update(c: [Ctl, Ctl]): Scene {
+    this.t++;
+    const e = either(c);
+    const n = this.nav.read(e);
+    if (this.on !== null && this.h.track()?.done) this.set(null);
+    if (e.jmp) {
+      this.h.cue('ok');
+      return new Title(this.h);
+    }
+    if (n.x || n.y) {
+      this.i = (this.i + n.y + n.x * ROWS + TRACKS.length) % TRACKS.length;
+      this.h.cue('move');
+    }
+    if (n.ok && this.t > 10) this.set(this.on === this.i ? null : this.i);
+    return this;
+  }
+  private set(i: number | null): void {
+    this.on = i;
+    this.h.song(i === null ? null : TRACKS[i][0]);
+  }
+  tap(x: number, y: number): Tap | null {
+    if (inBox(x, y, BACK)) return 'jmp';
+    // cells touch each other here, so a finger between two rows still counts
+    const row = Math.floor((y - 29) / 19);
+    const col = Math.floor((x - 5) / 125);
+    if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return null;
+    this.i = col * ROWS + row;
+    return 'atk';
+  }
+  draw(s: Surface): void {
+    backdrop(s, this.t);
+    s.wash(P.ink, 0.6);
+    if (ui.touch) tapBox(s, BACK, 'BACK', 1);
+    text(s, 'MUSIC PLAYER', VW / 2, 9, P.gold2, { align: 'c', k: 2, c2: P.gold1 });
+    TRACKS.forEach(([, name], i) => {
+      const [x, y, w, h] = cell(i);
+      const cur = i === this.i && !ui.touch;
+      const on = i === this.on;
+      s.rect(x, y, w, h, on ? P.red0 : P.ink);
+      s.frame(x, y, w, h, cur ? (this.t & 16 ? P.gold3 : P.gold2) : on ? P.red2 : P.gray0);
+      text(s, name, x + 5, y + 5, on ? P.gold3 : cur ? P.gold2 : P.white);
+    });
+
+    const k = this.h.track();
+    const [, name, from] = TRACKS[this.on ?? this.i];
+    s.rect(6, 147, 372, 52, P.ink);
+    s.frame(6, 147, 372, 52, P.gold1);
+    text(s, name, 14, 153, this.on === null ? P.gray2 : P.gold3, { k: 2, c2: this.on === null ? P.gray1 : P.gold1 });
+    text(s, from, 14, 172, P.blue3);
+    const state = this.on === null ? 'STOPPED' : this.h.muted() ? 'SOUND IS OFF' : k ? '' : 'TUNING UP...';
+    if (state) text(s, state, 262, 172, P.red3, { align: 'r' });
+    const live = this.on === null ? null : k;
+    s.rect(14, 187, 190, 4, P.gray0);
+    if (live) {
+      s.rect(14, 187, Math.round((190 * live.at) / live.len), 4, P.gold2);
+      text(s, `${clock(live.at)} / ${clock(live.len)}`, 262, 185, P.white, { align: 'r' });
+    }
+    // sixteen columns of lamps
+    for (let b = 0; b < BARS; b++) {
+      const lit = Math.round((live?.bars[b] ?? 0) * 10);
+      for (let q = 0; q < 10; q++) s.rect(276 + b * 6, 190 - q * 4, 5, 3, q >= lit ? P.night : q > 7 ? P.red2 : q > 5 ? P.gold2 : P.moss);
+    }
+    text(s, ui.touch ? 'TAP A SONG TO PLAY IT, TAP AGAIN TO STOP' : 'ARROWS: CHOOSE    ATTACK: PLAY / STOP    JUMP: BACK    M: SOUND', VW / 2, 204, P.gray3, { align: 'c' });
+  }
 }
 
 // ---------------------------------------------------------------- character select

@@ -32,6 +32,8 @@ const host: Host = {
   cue: (n) => sound.cue(n),
   duck: (on) => sound.duck(on),
   prep: (ids) => sound.preload(ids),
+  track: () => sound.track(),
+  muted: () => sound.muted,
 };
 
 function start(): void {

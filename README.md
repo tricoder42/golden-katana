@@ -8,6 +8,7 @@ Inspired by the mechanics of Golden Axe; all art, music and names are original.
   remembered, so you can start there next time.
 - **Arena:** twenty-four rounds in one pit, ending with Enma, Judge of the Dead.
 - Three heroes, one or two players on one computer.
+- **Music player:** every song from the game, on the title menu.
 
 | Stage | Watch out for | Boss |
 | --- | --- | --- |

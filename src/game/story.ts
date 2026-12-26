@@ -1,3 +1,27 @@
+import type { SongId } from '../audio/songs.ts';
+
+/** The music player's list, three columns of six: song, name, where it is heard. */
+export const TRACKS: [SongId, string, string][] = [
+  ['title', 'THE GOLDEN KATANA', 'TITLE SCREEN'],
+  ['select', 'THREE WARRIORS', 'WARRIOR SELECT'],
+  ['stage', 'THE ROAD OF PINES', 'STAGE 1'],
+  ['grove', 'THE BAMBOO SEA', 'STAGE 2'],
+  ['sea', 'THE BLACK SHIP', 'STAGE 3'],
+  ['peak', 'MAPLE MOUNTAIN', 'STAGE 4'],
+  ['snow', 'THE WHITE PASS', 'STAGE 5'],
+  ['edo', 'THE LANTERN QUARTER', 'STAGE 6'],
+  ['grave', 'THE DROWNED GRAVES', 'STAGE 7'],
+  ['forge', 'THE MOUTH OF HELL', 'STAGE 8'],
+  ['castle', 'KUROGANE CASTLE', 'STAGES 9 AND 10'],
+  ['arena', 'THE ARENA', 'ARENA'],
+  ['boss', 'BOSS BATTLE', 'STAGE BOSSES'],
+  ['king', 'THE LAST BATTLE', 'FINAL BOSSES'],
+  ['camp', 'NIGHT CAMP', 'BONUS CAMP'],
+  ['clear', 'STAGE CLEAR', 'AFTER A BOSS'],
+  ['over', 'GAME OVER', 'WHEN ALL HAVE FALLEN'],
+  ['ending', 'DAWN', 'ENDING'],
+];
+
 /** What the travellers hear before each stage, and the last page. */
 export const TRAVEL: string[][] = [
   ['THE COAST ROAD IS ALREADY BURNING.', 'DAIGORO THE GATEBREAKER HOLDS THE GATE.'],

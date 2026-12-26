@@ -104,7 +104,7 @@ test('the menus work by tapping, from the title into a fight, pause and back', (
   loadArt();
   ui.touch = true;
   try {
-    const host: Host = { song() {}, cue() {}, duck() {}, prep() {} };
+    const host: Host = { song() {}, cue() {}, duck() {}, prep() {}, track: () => null, muted: () => false };
     let sc: Scene = new Title(host);
     const run = (n: number, k: Tap | null = null) => {
       for (let i = 0; i < n; i++) sc = sc.update([{ ...noCtl(), ...(k && !i ? { [k]: true } : {}) }, noCtl()]);
@@ -114,16 +114,22 @@ test('the menus work by tapping, from the title into a fight, pause and back', (
     run(20);
     tap(200, 60);
     is('Title');
-    tap(316, 175); // help and back
+    tap(238, 175); // help and back
     is('Title');
     tap(10, 10);
-    tap(68, 175); // story
+    tap(330, 175); // music
+    is('Music');
+    run(20);
+    tap(20, 12); // back
+    is('Title');
+    run(5);
+    tap(54, 175); // story
     is('Select');
     run(20);
     tap(20, 12); // back
     is('Title');
     run(5);
-    tap(192, 175); // arena
+    tap(146, 175); // arena
     is('Select');
     run(20);
     tap(316, 100); // the priest
